@@ -240,9 +240,21 @@ const enemies = [
   },
 ];
 
+const ENEMY_DEFEAT_DURATION = 0.28;
+
 function updateEnemies(dt) {
-  for (const enemy of enemies) {
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const enemy = enemies[i];
     enemy.animTime += dt;
+
+    if (enemy.defeated) {
+      enemy.defeatTimer -= dt;
+      if (enemy.defeatTimer <= 0) {
+        enemies.splice(i, 1);
+      }
+      continue;
+    }
+
     enemy.x += enemy.vx * dt;
 
     // Clamp to patrol range and arena playable bounds
@@ -271,6 +283,8 @@ const gameState = {
   lastTime: 0,
   elapsedTime: 0,
   running: true,
+  totalEnemies: enemies.length,
+  defeatedCount: 0,
 };
 
 function approach(current, target, maxDelta) {
@@ -492,20 +506,31 @@ function getEnemyHitbox(enemy) {
   };
 }
 
+function defeatEnemy(enemy) {
+  // Guard ensures each enemy is defeated and counted strictly once
+  if (enemy.defeated) return;
+
+  enemy.defeated = true;
+  enemy.defeatTimer = ENEMY_DEFEAT_DURATION;
+  enemy.vx = 0;
+  gameState.defeatedCount += 1;
+
+  const cx = enemy.x + enemy.width / 2;
+  const cy = enemy.y + enemy.height / 2;
+  const burstColor = enemy.type === "walker" ? "#fb7185" : "#fb923c";
+  spawnDefeatBurst(cx, cy, burstColor);
+}
+
 function handleEnemyInteractions() {
   const playerBox = getPlayerHitbox();
   const dashAttackActive = player.dashAttackTimer > 0;
 
   if (dashAttackActive) {
     // Only during the active dash window can the player defeat enemies
-    for (let i = enemies.length - 1; i >= 0; i--) {
-      const enemy = enemies[i];
+    for (const enemy of enemies) {
+      if (enemy.defeated) continue;
       if (rectsOverlap(playerBox, getEnemyHitbox(enemy))) {
-        const cx = enemy.x + enemy.width / 2;
-        const cy = enemy.y + enemy.height / 2;
-        const burstColor = enemy.type === "walker" ? "#fb7185" : "#fb923c";
-        spawnDefeatBurst(cx, cy, burstColor);
-        enemies.splice(i, 1);
+        defeatEnemy(enemy);
       }
     }
     return;
@@ -515,6 +540,7 @@ function handleEnemyInteractions() {
   if (player.invulnTimer > 0 || player.dashTimer > 0) return;
 
   for (const enemy of enemies) {
+    if (enemy.defeated) continue;
     if (rectsOverlap(playerBox, getEnemyHitbox(enemy))) {
       const playerCenterX = player.x + player.width / 2;
       const enemyCenterX = enemy.x + enemy.width / 2;
@@ -816,6 +842,14 @@ function drawArenaLabel() {
   ctx.font = "600 12px system-ui, -apple-system, sans-serif";
   ctx.fillText("TRAINING ARENA", WALL_THICKNESS + 14, WALL_THICKNESS + 12);
 
+  const remaining = Math.max(0, gameState.totalEnemies - gameState.defeatedCount);
+  ctx.fillStyle = remaining === 0 ? "#4ade80" : "#f8fafc";
+  ctx.fillText(
+    `ENEMIES: ${remaining} / ${gameState.totalEnemies}`,
+    WALL_THICKNESS + 14,
+    WALL_THICKNESS + 30
+  );
+
   if (player.dashAttackTimer > 0) {
     ctx.textAlign = "center";
     ctx.fillStyle = "#facc15";
@@ -839,7 +873,15 @@ function drawEnemies() {
 
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.scale(facing, 1);
+    if (enemy.defeated) {
+      const progress = Math.max(0, enemy.defeatTimer / ENEMY_DEFEAT_DURATION);
+      ctx.globalAlpha = progress;
+      ctx.rotate((1 - progress) * Math.PI * 1.2 * facing);
+      const scale = 0.25 + progress * 0.85;
+      ctx.scale(facing * scale, scale);
+    } else {
+      ctx.scale(facing, 1);
+    }
 
     if (enemy.type === "walker") {
       const bob = Math.abs(Math.sin(enemy.animTime * 8)) * 2.5;
