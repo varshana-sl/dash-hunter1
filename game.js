@@ -1293,6 +1293,23 @@ function drawEnemies() {
 function drawBlockers() {
   for (const b of blockers) {
     ctx.save();
+    // Draw subtle predefined path rail behind each moving blocker
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.25)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    if (b.height > b.width) {
+      const cx = b.x + b.width / 2;
+      ctx.moveTo(cx, b.minY + b.height / 2);
+      ctx.lineTo(cx, b.maxY + b.height / 2);
+    } else {
+      const cy = b.y + b.height / 2;
+      ctx.moveTo(b.minX + b.width / 2, cy);
+      ctx.lineTo(b.maxX + b.width / 2, cy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
     ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
     ctx.fillRect(b.x + 3, b.y + 4, b.width, b.height);
 
