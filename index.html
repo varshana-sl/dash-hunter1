@@ -9,7 +9,18 @@
 <body>
   <main class="game-shell">
     <h1 class="game-title">Dash Hunter</h1>
-    <canvas id="gameCanvas" width="960" height="540" aria-label="Dash Hunter game area"></canvas>
+    <div class="arena-frame">
+      <canvas id="gameCanvas" width="960" height="540" aria-label="Dash Hunter game area"></canvas>
+      <div id="levelCompleteOverlay" class="overlay hidden" role="dialog" aria-live="polite">
+        <h2 id="overlayTitle">Level 1 Complete!</h2>
+        <p id="overlaySubtitle">All training enemies defeated.</p>
+        <p class="overlay-score">Final Score: <span id="finalScore">0</span></p>
+        <div class="overlay-actions">
+          <button id="nextLevelBtn" type="button" class="btn btn-primary">Continue to Level 2</button>
+          <button id="replayLevelBtn" type="button" class="btn btn-secondary">Replay</button>
+        </div>
+      </div>
+    </div>
   </main>
 
   <script src="game.js"></script>

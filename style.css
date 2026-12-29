@@ -35,6 +35,15 @@ body {
   user-select: none;
 }
 
+.arena-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: calc(100vh - 96px);
+}
+
 #gameCanvas {
   display: block;
   max-width: 100%;
@@ -44,4 +53,72 @@ body {
   border: 2px solid #334155;
   border-radius: 10px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(11, 15, 23, 0.82);
+  backdrop-filter: blur(4px);
+  border-radius: 10px;
+  text-align: center;
+  padding: 24px;
+}
+
+.overlay.hidden {
+  display: none;
+}
+
+.overlay h2 {
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+  color: #4ade80;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.overlay p {
+  color: #cbd5e1;
+  font-size: 1rem;
+}
+
+.overlay-score {
+  font-size: 1.25rem !important;
+  font-weight: 700;
+  color: #facc15 !important;
+}
+
+.overlay-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.btn {
+  padding: 10px 22px;
+  border-radius: 8px;
+  border: none;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.12s ease;
+}
+
+.btn:hover {
+  transform: translateY(-1px);
+  opacity: 0.95;
+}
+
+.btn-primary {
+  background: #38bdf8;
+  color: #0b0f17;
+}
+
+.btn-secondary {
+  background: #334155;
+  color: #f1f5f9;
 }

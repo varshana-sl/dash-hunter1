@@ -1,6 +1,13 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
+const overlayTitle = document.getElementById("overlayTitle");
+const overlaySubtitle = document.getElementById("overlaySubtitle");
+const finalScoreEl = document.getElementById("finalScore");
+const nextLevelBtn = document.getElementById("nextLevelBtn");
+const replayLevelBtn = document.getElementById("replayLevelBtn");
+
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
 
@@ -235,6 +242,69 @@ function createLevel1Enemies() {
 
 const enemies = createLevel1Enemies();
 
+function createLevel2Enemies() {
+  return [
+    {
+      type: "walker",
+      width: 32,
+      height: 30,
+      x: 150,
+      y: GAME_HEIGHT - GROUND_HEIGHT - 30,
+      vx: 135,
+      minX: WALL_THICKNESS + 24,
+      maxX: 400,
+      animTime: 0,
+    },
+    {
+      type: "walker",
+      width: 32,
+      height: 30,
+      x: 720,
+      y: GAME_HEIGHT - GROUND_HEIGHT - 30,
+      vx: -135,
+      minX: 560,
+      maxX: GAME_WIDTH - WALL_THICKNESS - 24,
+      animTime: 1.1,
+    },
+    {
+      type: "drone",
+      width: 30,
+      height: 26,
+      x: (GAME_WIDTH - 30) / 2,
+      y: 286 - 52,
+      baseY: 286 - 52,
+      vx: 120,
+      minX: (GAME_WIDTH - 240) / 2 + 8,
+      maxX: (GAME_WIDTH + 240) / 2 - 8,
+      animTime: 0.4,
+    },
+    {
+      type: "drone",
+      width: 28,
+      height: 24,
+      x: 155,
+      y: 196 - 46,
+      baseY: 196 - 46,
+      vx: 110,
+      minX: 138,
+      maxX: 276,
+      animTime: 2.0,
+    },
+    {
+      type: "drone",
+      width: 28,
+      height: 24,
+      x: GAME_WIDTH - 132 - 90,
+      y: 196 - 46,
+      baseY: 196 - 46,
+      vx: -110,
+      minX: GAME_WIDTH - 132 - 144,
+      maxX: GAME_WIDTH - 132 - 6,
+      animTime: 2.8,
+    },
+  ];
+}
+
 const ENEMY_DEFEAT_DURATION = 0.28;
 
 function updateEnemies(dt) {
@@ -283,11 +353,35 @@ const gameState = {
   defeatedCount: 0,
   score: 0,
   levelCleared: false,
+  feedbackText: "Move with WASD / Arrows • Press SPACE to Dash through enemies",
+  feedbackColor: "#cbd5e1",
+  feedbackTimer: 0,
 };
 
-function resetLevel1() {
+function setFeedback(text, color = "#cbd5e1", duration = 2.0) {
+  gameState.feedbackText = text;
+  gameState.feedbackColor = color;
+  gameState.feedbackTimer = duration;
+}
+
+function showLevelCompleteOverlay() {
+  if (gameState.level === 1) {
+    overlayTitle.textContent = "Level 1 Complete!";
+    overlaySubtitle.textContent = "All training enemies defeated.";
+    nextLevelBtn.style.display = "inline-block";
+  } else {
+    overlayTitle.textContent = `Level ${gameState.level} Complete!`;
+    overlaySubtitle.textContent = "Arena cleared — nice dashing!";
+    nextLevelBtn.style.display = "none";
+  }
+  finalScoreEl.textContent = String(gameState.score);
+  levelCompleteOverlay.classList.remove("hidden");
+}
+
+function startLevel(levelNum) {
+  gameState.level = levelNum;
   enemies.length = 0;
-  enemies.push(...createLevel1Enemies());
+  enemies.push(...(levelNum === 1 ? createLevel1Enemies() : createLevel2Enemies()));
   particles.length = 0;
   scorePopups.length = 0;
   player.x = GAME_WIDTH / 2 - player.width / 2;
@@ -305,9 +399,31 @@ function resetLevel1() {
   player.dashTrail.length = 0;
   gameState.totalEnemies = enemies.length;
   gameState.defeatedCount = 0;
-  gameState.score = 0;
+  if (levelNum === 1) {
+    gameState.score = 0;
+  }
   gameState.levelCleared = false;
+  levelCompleteOverlay.classList.add("hidden");
+  setFeedback(
+    levelNum === 1
+      ? "Move with WASD / Arrows • Press SPACE to Dash through enemies"
+      : "Level 2: Faster enemies — time your SPACE dash!",
+    "#cbd5e1",
+    0
+  );
 }
+
+function resetLevel1() {
+  startLevel(gameState.level);
+}
+
+nextLevelBtn.addEventListener("click", () => {
+  startLevel(2);
+});
+
+replayLevelBtn.addEventListener("click", () => {
+  startLevel(gameState.level);
+});
 
 const scorePopups = [];
 
@@ -554,6 +670,10 @@ function defeatEnemy(enemy) {
 
   if (gameState.defeatedCount >= gameState.totalEnemies) {
     gameState.levelCleared = true;
+    setFeedback("All enemies defeated!", "#4ade80", 0);
+    showLevelCompleteOverlay();
+  } else {
+    setFeedback(`Nice dash! +${points} points`, "#4ade80", 1.4);
   }
 
   const cx = enemy.x + enemy.width / 2;
@@ -600,6 +720,7 @@ function handleEnemyInteractions() {
       player.onGround = false;
       player.coyoteTimer = 0;
       player.invulnTimer = 0.85;
+      setFeedback("Dash with SPACE to defeat enemies!", "#fb7185", 1.5);
       break;
     }
   }
@@ -607,6 +728,19 @@ function handleEnemyInteractions() {
 
 function update(dt) {
   gameState.elapsedTime += dt;
+  if (gameState.feedbackTimer > 0) {
+    gameState.feedbackTimer = Math.max(0, gameState.feedbackTimer - dt);
+    if (gameState.feedbackTimer === 0 && !gameState.levelCleared) {
+      const remaining = Math.max(0, gameState.totalEnemies - gameState.defeatedCount);
+      gameState.feedbackText = `Defeat ${remaining} remaining ${remaining === 1 ? "enemy" : "enemies"} using SPACE dash`;
+      gameState.feedbackColor = "#cbd5e1";
+    }
+  }
+  if (gameState.levelCleared) {
+    updateParticles(dt);
+    updateEnemies(dt);
+    return;
+  }
   updatePlayer(dt);
   updateEnemies(dt);
   handleEnemyInteractions();
@@ -901,7 +1035,9 @@ function drawArenaLabel() {
   ctx.textBaseline = "top";
   ctx.fillStyle = `rgba(148, 163, 184, ${pulse.toFixed(2)})`;
   ctx.font = "600 12px system-ui, -apple-system, sans-serif";
-  ctx.fillText("LEVEL 1 • TRAINING ARENA", WALL_THICKNESS + 14, WALL_THICKNESS + 12);
+  const title =
+    gameState.level === 1 ? "LEVEL 1 • TRAINING ARENA" : `LEVEL ${gameState.level} • COMBAT ARENA`;
+  ctx.fillText(title, WALL_THICKNESS + 14, WALL_THICKNESS + 12);
 
   const remaining = Math.max(0, gameState.totalEnemies - gameState.defeatedCount);
   ctx.fillStyle = remaining === 0 ? "#4ade80" : "#f8fafc";
@@ -928,29 +1064,12 @@ function drawArenaLabel() {
   ctx.font = "600 12px system-ui, -apple-system, sans-serif";
   ctx.fillText("WASD / ARROWS MOVE • SPACE DASH", GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 12);
 
-  if (gameState.levelCleared) {
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-    ctx.beginPath();
-    ctx.roundRect(GAME_WIDTH / 2 - 190, GAME_HEIGHT / 2 - 64, 380, 128, 14);
-    ctx.fill();
-    ctx.strokeStyle = "#4ade80";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = "#4ade80";
-    ctx.font = "800 28px system-ui, -apple-system, sans-serif";
-    ctx.fillText("LEVEL 1 CLEAR", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 22);
-
-    ctx.fillStyle = "#facc15";
-    ctx.font = "700 18px system-ui, -apple-system, sans-serif";
-    ctx.fillText(`SCORE: ${gameState.score}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 12);
-
-    ctx.fillStyle = "#cbd5e1";
-    ctx.font = "500 13px system-ui, -apple-system, sans-serif";
-    ctx.fillText("Press R to replay training arena", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 40);
-  }
+  // Bottom instruction & live feedback strip on the ground bar
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = gameState.feedbackColor;
+  ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+  ctx.fillText(gameState.feedbackText, GAME_WIDTH / 2, GAME_HEIGHT - GROUND_HEIGHT / 2);
   ctx.restore();
 }
 
