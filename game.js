@@ -120,6 +120,10 @@ window.addEventListener("keydown", (event) => {
     triggerDash();
   }
 
+  if (key === "r" && gameState.levelCleared) {
+    resetLevel1();
+  }
+
   keys.add(key);
   if (isJumpKey(key)) jumpHeld = true;
 });
@@ -175,70 +179,61 @@ const player = {
 
 const particles = [];
 
-const enemies = [
-  // Ground patrol bot (left side)
-  {
-    type: "walker",
-    width: 32,
-    height: 30,
-    x: 160,
-    y: GAME_HEIGHT - GROUND_HEIGHT - 30,
-    vx: 110,
-    minX: WALL_THICKNESS + 20,
-    maxX: 380,
-    animTime: 0,
-  },
-  // Ground patrol bot (right side)
-  {
-    type: "walker",
-    width: 32,
-    height: 30,
-    x: 720,
-    y: GAME_HEIGHT - GROUND_HEIGHT - 30,
-    vx: -110,
-    minX: 580,
-    maxX: GAME_WIDTH - WALL_THICKNESS - 20,
-    animTime: 1.4,
-  },
-  // Center platform patrol drone
-  {
-    type: "drone",
-    width: 30,
-    height: 26,
-    x: (GAME_WIDTH - 30) / 2,
-    y: 286 - 52,
-    baseY: 286 - 52,
-    vx: 95,
-    minX: (GAME_WIDTH - 240) / 2 + 6,
-    maxX: (GAME_WIDTH + 240) / 2 - 6,
-    animTime: 0.7,
-  },
-  // Left lower platform patrol bot
-  {
-    type: "walker",
-    width: 28,
-    height: 26,
-    x: 140,
-    y: 382 - 26,
-    vx: 85,
-    minX: 102,
-    maxX: 102 + 184,
-    animTime: 2.1,
-  },
-  // Right upper ledge drone
-  {
-    type: "drone",
-    width: 28,
-    height: 24,
-    x: GAME_WIDTH - 132 - 90,
-    y: 196 - 46,
-    baseY: 196 - 46,
-    vx: -80,
-    minX: GAME_WIDTH - 132 - 144,
-    maxX: GAME_WIDTH - 132 - 6,
-    animTime: 3.0,
-  },
-];
+function createLevel1Enemies() {
+  return [
+    // Ground patrol bot (left side — easy first dash target)
+    {
+      type: "walker",
+      width: 32,
+      height: 30,
+      x: 190,
+      y: GAME_HEIGHT - GROUND_HEIGHT - 30,
+      vx: 95,
+      minX: WALL_THICKNESS + 36,
+      maxX: 370,
+      animTime: 0,
+    },
+    // Ground patrol bot (right side)
+    {
+      type: "walker",
+      width: 32,
+      height: 30,
+      x: 690,
+      y: GAME_HEIGHT - GROUND_HEIGHT - 30,
+      vx: -95,
+      minX: 590,
+      maxX: GAME_WIDTH - WALL_THICKNESS - 36,
+      animTime: 1.4,
+    },
+    // Left lower platform patrol bot (teaches jump + dash)
+    {
+      type: "walker",
+      width: 28,
+      height: 26,
+      x: 150,
+      y: 382 - 26,
+      vx: 75,
+      minX: 102,
+      maxX: 102 + 184,
+      animTime: 2.1,
+    },
+    // Center platform hover drone (teaches timed aerial dash)
+    {
+      type: "drone",
+      width: 30,
+      height: 26,
+      x: (GAME_WIDTH - 30) / 2,
+      y: 286 - 52,
+      baseY: 286 - 52,
+      vx: 85,
+      minX: (GAME_WIDTH - 240) / 2 + 8,
+      maxX: (GAME_WIDTH + 240) / 2 - 8,
+      animTime: 0.7,
+    },
+  ];
+}
+
+const enemies = createLevel1Enemies();
 
 const ENEMY_DEFEAT_DURATION = 0.28;
 
@@ -283,10 +278,36 @@ const gameState = {
   lastTime: 0,
   elapsedTime: 0,
   running: true,
+  level: 1,
   totalEnemies: enemies.length,
   defeatedCount: 0,
   score: 0,
+  levelCleared: false,
 };
+
+function resetLevel1() {
+  enemies.length = 0;
+  enemies.push(...createLevel1Enemies());
+  particles.length = 0;
+  scorePopups.length = 0;
+  player.x = GAME_WIDTH / 2 - player.width / 2;
+  player.y = GAME_HEIGHT - GROUND_HEIGHT - player.height;
+  player.vx = 0;
+  player.vy = 0;
+  player.facing = 1;
+  player.onGround = true;
+  player.coyoteTimer = 0;
+  player.dropThroughTimer = 0;
+  player.invulnTimer = 0;
+  player.dashTimer = 0;
+  player.dashAttackTimer = 0;
+  player.dashCooldownTimer = 0;
+  player.dashTrail.length = 0;
+  gameState.totalEnemies = enemies.length;
+  gameState.defeatedCount = 0;
+  gameState.score = 0;
+  gameState.levelCleared = false;
+}
 
 const scorePopups = [];
 
@@ -530,6 +551,10 @@ function defeatEnemy(enemy) {
 
   const points = enemy.type === "drone" ? 150 : 100;
   gameState.score += points;
+
+  if (gameState.defeatedCount >= gameState.totalEnemies) {
+    gameState.levelCleared = true;
+  }
 
   const cx = enemy.x + enemy.width / 2;
   const cy = enemy.y + enemy.height / 2;
@@ -876,7 +901,7 @@ function drawArenaLabel() {
   ctx.textBaseline = "top";
   ctx.fillStyle = `rgba(148, 163, 184, ${pulse.toFixed(2)})`;
   ctx.font = "600 12px system-ui, -apple-system, sans-serif";
-  ctx.fillText("TRAINING ARENA", WALL_THICKNESS + 14, WALL_THICKNESS + 12);
+  ctx.fillText("LEVEL 1 • TRAINING ARENA", WALL_THICKNESS + 14, WALL_THICKNESS + 12);
 
   const remaining = Math.max(0, gameState.totalEnemies - gameState.defeatedCount);
   ctx.fillStyle = remaining === 0 ? "#4ade80" : "#f8fafc";
@@ -902,6 +927,30 @@ function drawArenaLabel() {
   ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
   ctx.font = "600 12px system-ui, -apple-system, sans-serif";
   ctx.fillText("WASD / ARROWS MOVE • SPACE DASH", GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 12);
+
+  if (gameState.levelCleared) {
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+    ctx.beginPath();
+    ctx.roundRect(GAME_WIDTH / 2 - 190, GAME_HEIGHT / 2 - 64, 380, 128, 14);
+    ctx.fill();
+    ctx.strokeStyle = "#4ade80";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#4ade80";
+    ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+    ctx.fillText("LEVEL 1 CLEAR", GAME_WIDTH / 2, GAME_HEIGHT / 2 - 22);
+
+    ctx.fillStyle = "#facc15";
+    ctx.font = "700 18px system-ui, -apple-system, sans-serif";
+    ctx.fillText(`SCORE: ${gameState.score}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 12);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "500 13px system-ui, -apple-system, sans-serif";
+    ctx.fillText("Press R to replay training arena", GAME_WIDTH / 2, GAME_HEIGHT / 2 + 40);
+  }
   ctx.restore();
 }
 
