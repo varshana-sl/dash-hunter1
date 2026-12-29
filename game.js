@@ -453,6 +453,7 @@ const gameState = {
   defeatedCount: 0,
   score: 0,
   levelCleared: false,
+  levelTime: 0,
   feedbackText: "Move with WASD / Arrows • Press SPACE to Dash through enemies",
   feedbackColor: "#cbd5e1",
   feedbackTimer: 0,
@@ -515,6 +516,7 @@ function startLevel(levelNum) {
     gameState.score = 0;
   }
   gameState.levelCleared = false;
+  gameState.levelTime = 0;
   levelCompleteOverlay.classList.add("hidden");
   setFeedback(
     levelNum === 1
@@ -942,6 +944,7 @@ function update(dt) {
     updateEnemies(dt);
     return;
   }
+  gameState.levelTime += dt;
   updatePlayer(dt);
   handleBlockerCollisions();
   updateEnemies(dt);
@@ -1242,6 +1245,13 @@ function drawParticles() {
   }
 }
 
+function formatTime(seconds) {
+  const totalSec = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 function drawArenaLabel() {
   const pulse = 0.65 + 0.35 * Math.sin(gameState.elapsedTime * 2.5);
   ctx.save();
@@ -1255,33 +1265,63 @@ function drawArenaLabel() {
 
   const remaining = Math.max(0, gameState.totalEnemies - gameState.defeatedCount);
   ctx.fillStyle = remaining === 0 ? "#4ade80" : "#f8fafc";
+  ctx.font = "700 13px system-ui, -apple-system, sans-serif";
   ctx.fillText(
     `ENEMIES: ${remaining} / ${gameState.totalEnemies}`,
     WALL_THICKNESS + 14,
     WALL_THICKNESS + 30
   );
 
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#facc15";
+  // Dash cooldown indicator (top-left under enemy count)
+  const cdRatio =
+    player.dashCooldown > 0
+      ? 1 - Math.min(1, player.dashCooldownTimer / player.dashCooldown)
+      : 1;
+  const cdBarX = WALL_THICKNESS + 14;
+  const cdBarY = WALL_THICKNESS + 52;
+  const cdBarW = 110;
+  const cdReady = player.dashCooldownTimer <= 0;
+  ctx.fillStyle = "rgba(15, 23, 42, 0.75)";
+  ctx.fillRect(cdBarX, cdBarY, cdBarW, 7);
+  ctx.fillStyle = cdReady ? "#38bdf8" : "#64748b";
+  ctx.fillRect(cdBarX, cdBarY, cdBarW * cdRatio, 7);
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(cdBarX, cdBarY, cdBarW, 7);
+  ctx.fillStyle = cdReady ? "#38bdf8" : "#94a3b8";
+  ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+  ctx.fillText(
+    cdReady ? "DASH READY" : `DASH ${player.dashCooldownTimer.toFixed(1)}s`,
+    cdBarX + cdBarW + 8,
+    cdBarY - 2
+  );
+
+  // Center timer + active dash timing bar
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#e2e8f0";
   ctx.font = "700 14px system-ui, -apple-system, sans-serif";
-  ctx.fillText(`SCORE: ${gameState.score}`, GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 30);
+  ctx.fillText(`TIME ${formatTime(gameState.levelTime)}`, GAME_WIDTH / 2, WALL_THICKNESS + 12);
 
   if (player.dashAttackTimer > 0) {
-    ctx.textAlign = "center";
     ctx.fillStyle = "#facc15";
     ctx.font = "700 12px system-ui, -apple-system, sans-serif";
-    ctx.fillText("DASH ACTIVE", GAME_WIDTH / 2, WALL_THICKNESS + 12);
+    ctx.fillText("DASH ACTIVE", GAME_WIDTH / 2, WALL_THICKNESS + 30);
 
     // Real-time shrinking bar showing exact remaining dash attack window
     const ratio = Math.max(0, player.dashAttackTimer / player.dashAttackDuration);
     const barW = 120;
     const barX = GAME_WIDTH / 2 - barW / 2;
-    const barY = WALL_THICKNESS + 28;
+    const barY = WALL_THICKNESS + 46;
     ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
     ctx.fillRect(barX, barY, barW, 5);
     ctx.fillStyle = "#facc15";
     ctx.fillRect(barX, barY, barW * ratio, 5);
   }
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#facc15";
+  ctx.font = "700 14px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`SCORE: ${gameState.score}`, GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 30);
 
   ctx.textAlign = "right";
   ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
