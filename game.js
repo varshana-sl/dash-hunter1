@@ -69,17 +69,51 @@ const arena = {
 const GRAVITY = 1500;
 
 const keys = new Set();
+let jumpBufferTimer = 0;
+let jumpHeld = false;
+let lastDirPressed = 0; // -1 left, 1 right
+
+const JUMP_BUFFER_TIME = 0.12;
+const COYOTE_TIME = 0.1;
+
+function isJumpKey(key) {
+  return key === "arrowup" || key === "w" || key === " ";
+}
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
     event.preventDefault();
   }
+
+  if (key === "arrowleft" || key === "a") lastDirPressed = -1;
+  if (key === "arrowright" || key === "d") lastDirPressed = 1;
+
+  if (isJumpKey(key) && !keys.has(key)) {
+    jumpBufferTimer = JUMP_BUFFER_TIME;
+  }
+
   keys.add(key);
+  if (isJumpKey(key)) jumpHeld = true;
 });
 
 window.addEventListener("keyup", (event) => {
-  keys.delete(event.key.toLowerCase());
+  const key = event.key.toLowerCase();
+  keys.delete(key);
+
+  if (isJumpKey(key)) {
+    jumpHeld = keys.has("arrowup") || keys.has("w") || keys.has(" ");
+    // Variable jump height: release early for a shorter hop
+    if (!jumpHeld && player.vy < -220) {
+      player.vy *= 0.55;
+    }
+  }
+});
+
+window.addEventListener("blur", () => {
+  keys.clear();
+  jumpHeld = false;
+  jumpBufferTimer = 0;
 });
 
 const player = {
@@ -89,10 +123,17 @@ const player = {
   y: GAME_HEIGHT - GROUND_HEIGHT - 44,
   vx: 0,
   vy: 0,
-  speed: 290,
-  jumpForce: 620,
+  speed: 310,
+  groundAccel: 2600,
+  groundDecel: 2400,
+  airAccel: 1700,
+  airDecel: 900,
+  jumpForce: 630,
   facing: 1, // 1 = right, -1 = left
   onGround: true,
+  coyoteTimer: 0,
+  dropThroughTimer: 0,
+  invulnTimer: 0,
   animTime: 0,
 };
 
@@ -194,34 +235,80 @@ const gameState = {
   running: true,
 };
 
+function approach(current, target, maxDelta) {
+  if (current < target) return Math.min(current + maxDelta, target);
+  if (current > target) return Math.max(current - maxDelta, target);
+  return target;
+}
+
 function updatePlayer(dt) {
   player.animTime += dt;
 
+  if (jumpBufferTimer > 0) jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+  if (player.dropThroughTimer > 0) player.dropThroughTimer = Math.max(0, player.dropThroughTimer - dt);
+  if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+
+  if (player.onGround) {
+    player.coyoteTimer = COYOTE_TIME;
+  } else {
+    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+  }
+
   const moveLeft = keys.has("arrowleft") || keys.has("a");
   const moveRight = keys.has("arrowright") || keys.has("d");
-  const jumpPressed = keys.has("arrowup") || keys.has("w") || keys.has(" ");
+  const dropPressed = keys.has("arrowdown") || keys.has("s");
 
+  // Responsive directional control: prefer most recently pressed key if both are held
   let dirX = 0;
-  if (moveLeft) dirX -= 1;
-  if (moveRight) dirX += 1;
+  if (moveLeft && moveRight) {
+    dirX = lastDirPressed;
+  } else if (moveLeft) {
+    dirX = -1;
+  } else if (moveRight) {
+    dirX = 1;
+  }
 
-  player.vx = dirX * player.speed;
+  // Smooth horizontal acceleration & deceleration (snappier on ground, floatier in air)
+  const targetVx = dirX * player.speed;
+  const accel = player.onGround
+    ? dirX !== 0
+      ? player.groundAccel
+      : player.groundDecel
+    : dirX !== 0
+    ? player.airAccel
+    : player.airDecel;
+
+  player.vx = approach(player.vx, targetVx, accel * dt);
+
   if (dirX !== 0) {
     player.facing = dirX;
   }
 
-  if (jumpPressed && player.onGround) {
+  // Jump with coyote time & jump buffering
+  if (jumpBufferTimer > 0 && player.coyoteTimer > 0) {
     player.vy = -player.jumpForce;
     player.onGround = false;
+    player.coyoteTimer = 0;
+    jumpBufferTimer = 0;
+  }
+
+  // Allow dropping through elevated one-way platforms
+  if (dropPressed && player.onGround && player.y + player.height < arena.bounds.bottom - 2) {
+    player.dropThroughTimer = 0.22;
+    player.onGround = false;
+    player.y += 4;
+    player.vy = Math.max(player.vy, 120);
   }
 
   // Horizontal movement and arena boundary clamp
   player.x += player.vx * dt;
   if (player.x < arena.bounds.left) {
     player.x = arena.bounds.left;
+    if (player.vx < 0) player.vx = 0;
   }
   if (player.x + player.width > arena.bounds.right) {
     player.x = arena.bounds.right - player.width;
+    if (player.vx > 0) player.vx = 0;
   }
 
   // Vertical movement with gravity
@@ -234,9 +321,12 @@ function updatePlayer(dt) {
   if (player.vy >= 0) {
     const newBottom = player.y + player.height;
     for (const plat of arena.platforms) {
+      if (plat.type === "platform" && player.dropThroughTimer > 0) {
+        continue;
+      }
       const overlapsX =
         player.x + player.width > plat.x && player.x < plat.x + plat.width;
-      if (overlapsX && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
+      if (overlapsX && prevBottom <= plat.y + 8 && newBottom >= plat.y) {
         player.y = plat.y - player.height;
         player.vy = 0;
         player.onGround = true;
@@ -257,10 +347,39 @@ function updatePlayer(dt) {
   }
 }
 
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
+function handleEnemyInteractions() {
+  if (player.invulnTimer > 0) return;
+
+  for (const enemy of enemies) {
+    if (rectsOverlap(player, enemy)) {
+      const playerCenterX = player.x + player.width / 2;
+      const enemyCenterX = enemy.x + enemy.width / 2;
+      const knockDir = playerCenterX >= enemyCenterX ? 1 : -1;
+
+      player.vx = knockDir * 360;
+      player.vy = -340;
+      player.onGround = false;
+      player.coyoteTimer = 0;
+      player.invulnTimer = 0.85;
+      break;
+    }
+  }
+}
+
 function update(dt) {
   gameState.elapsedTime += dt;
   updatePlayer(dt);
   updateEnemies(dt);
+  handleEnemyInteractions();
 }
 
 function drawBackground() {
@@ -414,6 +533,9 @@ function drawPlayer() {
   const top = player.y + idleBob;
 
   ctx.save();
+  if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
+    ctx.globalAlpha = 0.45;
+  }
   ctx.translate(cx, top);
   ctx.scale(player.facing, 1);
 
