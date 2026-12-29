@@ -285,7 +285,10 @@ const gameState = {
   running: true,
   totalEnemies: enemies.length,
   defeatedCount: 0,
+  score: 0,
 };
+
+const scorePopups = [];
 
 function approach(current, target, maxDelta) {
   if (current < target) return Math.min(current + maxDelta, target);
@@ -485,6 +488,16 @@ function updateParticles(dt) {
     p.vx *= 0.92;
     p.vy *= 0.92;
   }
+
+  for (let i = scorePopups.length - 1; i >= 0; i--) {
+    const pop = scorePopups[i];
+    pop.life -= dt;
+    if (pop.life <= 0) {
+      scorePopups.splice(i, 1);
+      continue;
+    }
+    pop.y -= 42 * dt;
+  }
 }
 
 function getPlayerHitbox() {
@@ -515,10 +528,21 @@ function defeatEnemy(enemy) {
   enemy.vx = 0;
   gameState.defeatedCount += 1;
 
+  const points = enemy.type === "drone" ? 150 : 100;
+  gameState.score += points;
+
   const cx = enemy.x + enemy.width / 2;
   const cy = enemy.y + enemy.height / 2;
   const burstColor = enemy.type === "walker" ? "#fb7185" : "#fb923c";
   spawnDefeatBurst(cx, cy, burstColor);
+  scorePopups.push({
+    x: cx,
+    y: cy - 8,
+    text: `+${points}`,
+    color: "#facc15",
+    life: 0.7,
+    maxLife: 0.7,
+  });
 }
 
 function handleEnemyInteractions() {
@@ -831,6 +855,18 @@ function drawParticles() {
     ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
     ctx.restore();
   }
+
+  for (const pop of scorePopups) {
+    const alpha = Math.max(0, pop.life / pop.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = pop.color;
+    ctx.font = "700 15px system-ui, -apple-system, sans-serif";
+    ctx.fillText(pop.text, pop.x, pop.y);
+    ctx.restore();
+  }
 }
 
 function drawArenaLabel() {
@@ -849,6 +885,11 @@ function drawArenaLabel() {
     WALL_THICKNESS + 14,
     WALL_THICKNESS + 30
   );
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#facc15";
+  ctx.font = "700 14px system-ui, -apple-system, sans-serif";
+  ctx.fillText(`SCORE: ${gameState.score}`, GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 30);
 
   if (player.dashAttackTimer > 0) {
     ctx.textAlign = "center";
