@@ -7,6 +7,7 @@ const overlaySubtitle = document.getElementById("overlaySubtitle");
 const finalScoreEl = document.getElementById("finalScore");
 const nextLevelBtn = document.getElementById("nextLevelBtn");
 const replayLevelBtn = document.getElementById("replayLevelBtn");
+const hudRestartBtn = document.getElementById("hudRestartBtn");
 
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
@@ -544,6 +545,9 @@ function startLevel(levelNum) {
   }
   gameState.levelCleared = false;
   gameState.levelTime = 0;
+  keys.clear();
+  jumpHeld = false;
+  jumpBufferTimer = 0;
   levelCompleteOverlay.classList.add("hidden");
   setFeedback(
     levelNum === 1
@@ -568,6 +572,12 @@ nextLevelBtn.addEventListener("click", () => {
 
 replayLevelBtn.addEventListener("click", () => {
   startLevel(gameState.level);
+});
+
+hudRestartBtn.addEventListener("click", () => {
+  // Always perform a full reset back to Level 1 with score 0
+  startLevel(1);
+  hudRestartBtn.blur();
 });
 
 const scorePopups = [];

@@ -25,6 +25,14 @@ body {
   padding: 16px;
 }
 
+.header-bar {
+  width: min(960px, 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .game-title {
   font-size: clamp(1.5rem, 3vw, 2.25rem);
   font-weight: 800;
@@ -33,6 +41,19 @@ body {
   color: #38bdf8;
   text-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
   user-select: none;
+}
+
+.btn-restart {
+  background: #1e293b;
+  color: #e2e8f0;
+  border: 1px solid #475569;
+  padding: 8px 14px;
+  font-size: 0.85rem;
+}
+
+.btn-restart:hover {
+  border-color: #38bdf8;
+  color: #38bdf8;
 }
 
 .arena-frame {

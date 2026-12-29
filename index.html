@@ -8,7 +8,10 @@
 </head>
 <body>
   <main class="game-shell">
-    <h1 class="game-title">Dash Hunter</h1>
+    <div class="header-bar">
+      <h1 class="game-title">Dash Hunter</h1>
+      <button id="hudRestartBtn" type="button" class="btn btn-restart" title="Restart Game (R)">↻ Restart</button>
+    </div>
     <div class="arena-frame">
       <canvas id="gameCanvas" width="960" height="540" aria-label="Dash Hunter game area"></canvas>
       <div id="levelCompleteOverlay" class="overlay hidden" role="dialog" aria-live="polite">
