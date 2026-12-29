@@ -66,14 +66,108 @@ const arena = {
   ],
 };
 
+const GRAVITY = 1500;
+
+const keys = new Set();
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) {
+    event.preventDefault();
+  }
+  keys.add(key);
+});
+
+window.addEventListener("keyup", (event) => {
+  keys.delete(event.key.toLowerCase());
+});
+
+const player = {
+  width: 30,
+  height: 44,
+  x: GAME_WIDTH / 2 - 15,
+  y: GAME_HEIGHT - GROUND_HEIGHT - 44,
+  vx: 0,
+  vy: 0,
+  speed: 290,
+  jumpForce: 620,
+  facing: 1, // 1 = right, -1 = left
+  onGround: true,
+  animTime: 0,
+};
+
 const gameState = {
   lastTime: 0,
   elapsedTime: 0,
   running: true,
 };
 
+function updatePlayer(dt) {
+  player.animTime += dt;
+
+  const moveLeft = keys.has("arrowleft") || keys.has("a");
+  const moveRight = keys.has("arrowright") || keys.has("d");
+  const jumpPressed = keys.has("arrowup") || keys.has("w") || keys.has(" ");
+
+  let dirX = 0;
+  if (moveLeft) dirX -= 1;
+  if (moveRight) dirX += 1;
+
+  player.vx = dirX * player.speed;
+  if (dirX !== 0) {
+    player.facing = dirX;
+  }
+
+  if (jumpPressed && player.onGround) {
+    player.vy = -player.jumpForce;
+    player.onGround = false;
+  }
+
+  // Horizontal movement and arena boundary clamp
+  player.x += player.vx * dt;
+  if (player.x < arena.bounds.left) {
+    player.x = arena.bounds.left;
+  }
+  if (player.x + player.width > arena.bounds.right) {
+    player.x = arena.bounds.right - player.width;
+  }
+
+  // Vertical movement with gravity
+  const prevBottom = player.y + player.height;
+  player.vy += GRAVITY * dt;
+  player.y += player.vy * dt;
+  player.onGround = false;
+
+  // One-way collision with elevated platforms + solid ground
+  if (player.vy >= 0) {
+    const newBottom = player.y + player.height;
+    for (const plat of arena.platforms) {
+      const overlapsX =
+        player.x + player.width > plat.x && player.x < plat.x + plat.width;
+      if (overlapsX && prevBottom <= plat.y + 6 && newBottom >= plat.y) {
+        player.y = plat.y - player.height;
+        player.vy = 0;
+        player.onGround = true;
+        break;
+      }
+    }
+  }
+
+  // Top & bottom arena boundary clamp
+  if (player.y < arena.bounds.top) {
+    player.y = arena.bounds.top;
+    if (player.vy < 0) player.vy = 0;
+  }
+  if (player.y + player.height > arena.bounds.bottom) {
+    player.y = arena.bounds.bottom - player.height;
+    player.vy = 0;
+    player.onGround = true;
+  }
+}
+
 function update(dt) {
   gameState.elapsedTime += dt;
+  updatePlayer(dt);
 }
 
 function drawBackground() {
@@ -217,6 +311,75 @@ function drawBoundaries() {
   ctx.stroke();
 }
 
+function drawPlayer() {
+  const isMoving = Math.abs(player.vx) > 5;
+  const idleBob = !isMoving && player.onGround ? Math.sin(player.animTime * 4) * 2.2 : 0;
+  const runStride = isMoving && player.onGround ? Math.sin(player.animTime * 14) * 5 : 0;
+  const scarfWave = Math.sin(player.animTime * (isMoving ? 14 : 4)) * (isMoving ? 6 : 3);
+
+  const cx = player.x + player.width / 2;
+  const top = player.y + idleBob;
+
+  ctx.save();
+  ctx.translate(cx, top);
+  ctx.scale(player.facing, 1);
+
+  // Flowing scarf behind the hunter
+  ctx.fillStyle = "#0ea5e9";
+  ctx.beginPath();
+  ctx.moveTo(-4, 15);
+  ctx.quadraticCurveTo(-18, 17 + scarfWave * 0.5, -24, 24 + scarfWave);
+  ctx.lineTo(-19, 28 + scarfWave * 0.7);
+  ctx.quadraticCurveTo(-12, 22, -4, 21);
+  ctx.closePath();
+  ctx.fill();
+
+  // Legs
+  ctx.fillStyle = "#1e293b";
+  ctx.fillRect(-9 + runStride, 30 - idleBob * 0.3, 7, 14);
+  ctx.fillRect(2 - runStride, 30 - idleBob * 0.3, 7, 14);
+
+  // Boots highlight
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillRect(-9 + runStride, 41 - idleBob * 0.3, 8, 3);
+  ctx.fillRect(2 - runStride, 41 - idleBob * 0.3, 8, 3);
+
+  // Torso / armor
+  ctx.fillStyle = "#e2e8f0";
+  ctx.beginPath();
+  ctx.roundRect(-11, 16, 22, 16, 4);
+  ctx.fill();
+
+  // Chest core accent
+  ctx.fillStyle = "#38bdf8";
+  ctx.fillRect(-2, 21, 8, 4);
+
+  // Scarf collar
+  ctx.fillStyle = "#0284c7";
+  ctx.beginPath();
+  ctx.roundRect(-12, 13, 24, 6, 3);
+  ctx.fill();
+
+  // Head / hood
+  ctx.fillStyle = "#0f172a";
+  ctx.beginPath();
+  ctx.roundRect(-11, 0, 22, 15, 6);
+  ctx.fill();
+
+  ctx.strokeStyle = "#475569";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Glowing visor eye
+  const visorGlow = 0.8 + 0.2 * Math.sin(player.animTime * 5);
+  ctx.fillStyle = `rgba(56, 189, 248, ${visorGlow.toFixed(2)})`;
+  ctx.shadowColor = "#38bdf8";
+  ctx.shadowBlur = 8;
+  ctx.fillRect(0, 5, 10, 4);
+
+  ctx.restore();
+}
+
 function drawArenaLabel() {
   const pulse = 0.65 + 0.35 * Math.sin(gameState.elapsedTime * 2.5);
   ctx.save();
@@ -225,12 +388,17 @@ function drawArenaLabel() {
   ctx.fillStyle = `rgba(148, 163, 184, ${pulse.toFixed(2)})`;
   ctx.font = "600 12px system-ui, -apple-system, sans-serif";
   ctx.fillText("TRAINING ARENA", WALL_THICKNESS + 14, WALL_THICKNESS + 12);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
+  ctx.fillText("WASD / ARROWS TO MOVE & JUMP", GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 12);
   ctx.restore();
 }
 
 function render() {
   drawBackground();
   drawPlatforms();
+  drawPlayer();
   drawBoundaries();
   drawArenaLabel();
 }
