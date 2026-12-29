@@ -77,7 +77,29 @@ const JUMP_BUFFER_TIME = 0.12;
 const COYOTE_TIME = 0.1;
 
 function isJumpKey(key) {
-  return key === "arrowup" || key === "w" || key === " ";
+  return key === "arrowup" || key === "w";
+}
+
+function triggerDash() {
+  if (player.dashTimer > 0 || player.dashCooldownTimer > 0) return;
+
+  const moveLeft = keys.has("arrowleft") || keys.has("a");
+  const moveRight = keys.has("arrowright") || keys.has("d");
+  let dir = player.facing;
+  if (moveLeft && moveRight) {
+    dir = lastDirPressed || player.facing;
+  } else if (moveLeft) {
+    dir = -1;
+  } else if (moveRight) {
+    dir = 1;
+  }
+
+  player.facing = dir;
+  player.dashDir = dir;
+  player.dashTimer = player.dashDuration;
+  player.dashCooldownTimer = player.dashCooldown;
+  player.vy = 0;
+  player.vx = dir * player.dashSpeed;
 }
 
 window.addEventListener("keydown", (event) => {
@@ -93,6 +115,10 @@ window.addEventListener("keydown", (event) => {
     jumpBufferTimer = JUMP_BUFFER_TIME;
   }
 
+  if (key === " " && !keys.has(" ")) {
+    triggerDash();
+  }
+
   keys.add(key);
   if (isJumpKey(key)) jumpHeld = true;
 });
@@ -102,7 +128,7 @@ window.addEventListener("keyup", (event) => {
   keys.delete(key);
 
   if (isJumpKey(key)) {
-    jumpHeld = keys.has("arrowup") || keys.has("w") || keys.has(" ");
+    jumpHeld = keys.has("arrowup") || keys.has("w");
     // Variable jump height: release early for a shorter hop
     if (!jumpHeld && player.vy < -220) {
       player.vy *= 0.55;
@@ -134,6 +160,13 @@ const player = {
   coyoteTimer: 0,
   dropThroughTimer: 0,
   invulnTimer: 0,
+  dashSpeed: 820,
+  dashDuration: 0.18,
+  dashCooldown: 0.45,
+  dashTimer: 0,
+  dashCooldownTimer: 0,
+  dashDir: 1,
+  dashTrail: [],
   animTime: 0,
 };
 
@@ -247,6 +280,50 @@ function updatePlayer(dt) {
   if (jumpBufferTimer > 0) jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
   if (player.dropThroughTimer > 0) player.dropThroughTimer = Math.max(0, player.dropThroughTimer - dt);
   if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+  if (player.dashCooldownTimer > 0) {
+    player.dashCooldownTimer = Math.max(0, player.dashCooldownTimer - dt);
+  }
+
+  // Fade out existing dash afterimages
+  for (let i = player.dashTrail.length - 1; i >= 0; i--) {
+    player.dashTrail[i].alpha -= dt * 5.2;
+    if (player.dashTrail[i].alpha <= 0) {
+      player.dashTrail.splice(i, 1);
+    }
+  }
+
+  // Active dash state: high-speed horizontal burst with afterimages
+  if (player.dashTimer > 0) {
+    player.dashTimer = Math.max(0, player.dashTimer - dt);
+    player.dashTrail.push({
+      x: player.x,
+      y: player.y,
+      facing: player.facing,
+      alpha: 0.72,
+    });
+    if (player.dashTrail.length > 7) {
+      player.dashTrail.shift();
+    }
+
+    player.vx = player.dashDir * player.dashSpeed;
+    player.vy = 0;
+
+    player.x += player.vx * dt;
+    if (player.x < arena.bounds.left) {
+      player.x = arena.bounds.left;
+      player.dashTimer = 0;
+    }
+    if (player.x + player.width > arena.bounds.right) {
+      player.x = arena.bounds.right - player.width;
+      player.dashTimer = 0;
+    }
+
+    // Carry slight momentum out of the dash when it finishes
+    if (player.dashTimer === 0) {
+      player.vx = player.dashDir * player.speed * 0.8;
+    }
+    return;
+  }
 
   if (player.onGround) {
     player.coyoteTimer = COYOTE_TIME;
@@ -357,7 +434,7 @@ function rectsOverlap(a, b) {
 }
 
 function handleEnemyInteractions() {
-  if (player.invulnTimer > 0) return;
+  if (player.invulnTimer > 0 || player.dashTimer > 0) return;
 
   for (const enemy of enemies) {
     if (rectsOverlap(player, enemy)) {
@@ -524,20 +601,53 @@ function drawBoundaries() {
 }
 
 function drawPlayer() {
+  const isDashing = player.dashTimer > 0;
   const isMoving = Math.abs(player.vx) > 5;
   const idleBob = !isMoving && player.onGround ? Math.sin(player.animTime * 4) * 2.2 : 0;
   const runStride = isMoving && player.onGround ? Math.sin(player.animTime * 14) * 5 : 0;
   const scarfWave = Math.sin(player.animTime * (isMoving ? 14 : 4)) * (isMoving ? 6 : 3);
 
+  // Draw glowing dash afterimages behind the player
+  for (const ghost of player.dashTrail) {
+    ctx.save();
+    ctx.globalAlpha = ghost.alpha * 0.65;
+    ctx.translate(ghost.x + player.width / 2, ghost.y);
+    ctx.scale(ghost.facing, 1);
+    ctx.transform(1, 0, -0.22, 1, 0, 0);
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.roundRect(-11, 2, 22, 38, 6);
+    ctx.fill();
+    ctx.restore();
+  }
+
   const cx = player.x + player.width / 2;
-  const top = player.y + idleBob;
+  const top = player.y + (isDashing ? 0 : idleBob);
 
   ctx.save();
-  if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
+  if (!isDashing && player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0) {
     ctx.globalAlpha = 0.45;
   }
   ctx.translate(cx, top);
   ctx.scale(player.facing, 1);
+
+  if (isDashing) {
+    // Forward skew and subtle speed streaks during dash
+    ctx.transform(1, 0, -0.22, 1, 0, 0);
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 14;
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-36, 10);
+    ctx.lineTo(-14, 10);
+    ctx.moveTo(-42, 22);
+    ctx.lineTo(-16, 22);
+    ctx.moveTo(-32, 34);
+    ctx.lineTo(-12, 34);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
 
   // Flowing scarf behind the hunter
   ctx.fillStyle = "#0ea5e9";
@@ -606,7 +716,7 @@ function drawArenaLabel() {
 
   ctx.textAlign = "right";
   ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
-  ctx.fillText("WASD / ARROWS TO MOVE & JUMP", GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 12);
+  ctx.fillText("WASD / ARROWS MOVE • SPACE DASH", GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 12);
   ctx.restore();
 }
 
