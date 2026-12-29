@@ -97,6 +97,7 @@ function triggerDash() {
   player.facing = dir;
   player.dashDir = dir;
   player.dashTimer = player.dashDuration;
+  player.dashAttackTimer = player.dashAttackDuration;
   player.dashCooldownTimer = player.dashCooldown;
   player.vy = 0;
   player.vx = dir * player.dashSpeed;
@@ -162,13 +163,17 @@ const player = {
   invulnTimer: 0,
   dashSpeed: 820,
   dashDuration: 0.18,
+  dashAttackDuration: 0.14,
   dashCooldown: 0.45,
   dashTimer: 0,
+  dashAttackTimer: 0,
   dashCooldownTimer: 0,
   dashDir: 1,
   dashTrail: [],
   animTime: 0,
 };
+
+const particles = [];
 
 const enemies = [
   // Ground patrol bot (left side)
@@ -280,6 +285,9 @@ function updatePlayer(dt) {
   if (jumpBufferTimer > 0) jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
   if (player.dropThroughTimer > 0) player.dropThroughTimer = Math.max(0, player.dropThroughTimer - dt);
   if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+  if (player.dashAttackTimer > 0) {
+    player.dashAttackTimer = Math.max(0, player.dashAttackTimer - dt);
+  }
   if (player.dashCooldownTimer > 0) {
     player.dashCooldownTimer = Math.max(0, player.dashCooldownTimer - dt);
   }
@@ -433,7 +441,57 @@ function rectsOverlap(a, b) {
   );
 }
 
+function spawnDefeatBurst(x, y, color) {
+  for (let i = 0; i < 12; i++) {
+    const angle = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.4;
+    const speed = 120 + Math.random() * 190;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      size: 3 + Math.random() * 4,
+      color,
+      life: 0.35 + Math.random() * 0.15,
+      maxLife: 0.5,
+    });
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      particles.splice(i, 1);
+      continue;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= 0.92;
+    p.vy *= 0.92;
+  }
+}
+
 function handleEnemyInteractions() {
+  const dashAttackActive = player.dashAttackTimer > 0;
+
+  if (dashAttackActive) {
+    // Only during the active dash window can the player defeat enemies
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const enemy = enemies[i];
+      if (rectsOverlap(player, enemy)) {
+        const cx = enemy.x + enemy.width / 2;
+        const cy = enemy.y + enemy.height / 2;
+        const burstColor = enemy.type === "walker" ? "#fb7185" : "#fb923c";
+        spawnDefeatBurst(cx, cy, burstColor);
+        enemies.splice(i, 1);
+      }
+    }
+    return;
+  }
+
+  // Outside the active dash window, normal contact applies knockback
   if (player.invulnTimer > 0 || player.dashTimer > 0) return;
 
   for (const enemy of enemies) {
@@ -457,6 +515,7 @@ function update(dt) {
   updatePlayer(dt);
   updateEnemies(dt);
   handleEnemyInteractions();
+  updateParticles(dt);
 }
 
 function drawBackground() {
@@ -632,20 +691,32 @@ function drawPlayer() {
   ctx.scale(player.facing, 1);
 
   if (isDashing) {
+    const attackActive = player.dashAttackTimer > 0;
     // Forward skew and subtle speed streaks during dash
     ctx.transform(1, 0, -0.22, 1, 0, 0);
-    ctx.shadowColor = "#38bdf8";
-    ctx.shadowBlur = 14;
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
-    ctx.lineWidth = 2;
+    ctx.shadowColor = attackActive ? "#facc15" : "#38bdf8";
+    ctx.shadowBlur = attackActive ? 22 : 12;
+    ctx.strokeStyle = attackActive
+      ? "rgba(250, 204, 21, 0.95)"
+      : "rgba(56, 189, 248, 0.7)";
+    ctx.lineWidth = attackActive ? 3 : 2;
     ctx.beginPath();
-    ctx.moveTo(-36, 10);
+    ctx.moveTo(-38, 10);
     ctx.lineTo(-14, 10);
-    ctx.moveTo(-42, 22);
+    ctx.moveTo(-44, 22);
     ctx.lineTo(-16, 22);
-    ctx.moveTo(-32, 34);
+    ctx.moveTo(-34, 34);
     ctx.lineTo(-12, 34);
     ctx.stroke();
+
+    // Bright slash arc in front of the player ONLY during the active dash window
+    if (attackActive) {
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(8, 22, 26, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+    }
     ctx.shadowBlur = 0;
   }
 
@@ -705,6 +776,17 @@ function drawPlayer() {
   ctx.restore();
 }
 
+function drawParticles() {
+  for (const p of particles) {
+    const alpha = Math.max(0, p.life / p.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    ctx.restore();
+  }
+}
+
 function drawArenaLabel() {
   const pulse = 0.65 + 0.35 * Math.sin(gameState.elapsedTime * 2.5);
   ctx.save();
@@ -714,8 +796,16 @@ function drawArenaLabel() {
   ctx.font = "600 12px system-ui, -apple-system, sans-serif";
   ctx.fillText("TRAINING ARENA", WALL_THICKNESS + 14, WALL_THICKNESS + 12);
 
+  if (player.dashAttackTimer > 0) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#facc15";
+    ctx.font = "700 12px system-ui, -apple-system, sans-serif";
+    ctx.fillText("DASH ACTIVE", GAME_WIDTH / 2, WALL_THICKNESS + 12);
+  }
+
   ctx.textAlign = "right";
   ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
+  ctx.font = "600 12px system-ui, -apple-system, sans-serif";
   ctx.fillText("WASD / ARROWS MOVE • SPACE DASH", GAME_WIDTH - WALL_THICKNESS - 14, WALL_THICKNESS + 12);
   ctx.restore();
 }
@@ -816,6 +906,7 @@ function render() {
   drawPlatforms();
   drawEnemies();
   drawPlayer();
+  drawParticles();
   drawBoundaries();
   drawArenaLabel();
 }
