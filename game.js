@@ -290,73 +290,90 @@ const blockers = [];
 
 function createLevel2Enemies() {
   return [
+    // Burst-patrol walker on the left ground lane
     {
       type: "walker",
+      pattern: "burst",
       width: 32,
       height: 30,
       x: 110,
       y: GAME_HEIGHT - GROUND_HEIGHT - 30,
-      vx: 145,
+      vx: 115,
+      baseSpeed: 115,
       minX: WALL_THICKNESS + 24,
       maxX: 296,
       animTime: 0,
     },
+    // Burst-patrol walker on the right ground lane
     {
       type: "walker",
+      pattern: "burst",
       width: 32,
       height: 30,
       x: 740,
       y: GAME_HEIGHT - GROUND_HEIGHT - 30,
-      vx: -145,
+      vx: -115,
+      baseSpeed: 115,
       minX: 664,
       maxX: GAME_WIDTH - WALL_THICKNESS - 24,
-      animTime: 1.1,
+      animTime: 1.5,
     },
+    // Steady guard walker on the center elevated platform
     {
       type: "walker",
+      pattern: "patrol",
       width: 28,
       height: 26,
       x: (GAME_WIDTH - 28) / 2,
       y: 286 - 26,
-      vx: 125,
+      vx: 135,
       minX: (GAME_WIDTH - 240) / 2 + 8,
       maxX: (GAME_WIDTH + 240) / 2 - 8,
       animTime: 1.8,
     },
+    // Center drone gliding in a figure-8 wave pattern
     {
       type: "drone",
+      pattern: "figure8",
       width: 30,
       height: 26,
-      x: (GAME_WIDTH - 30) / 2,
-      y: 286 - 78,
-      baseY: 286 - 78,
-      vx: -130,
+      x: GAME_WIDTH / 2 - 15,
+      y: 215,
+      baseX: GAME_WIDTH / 2 - 15,
+      baseY: 215,
+      ampX: 95,
+      ampY: 28,
+      vx: 120,
       minX: 350,
       maxX: GAME_WIDTH - 350,
       animTime: 0.4,
     },
+    // Left upper swooping drone
     {
       type: "drone",
+      pattern: "swoop",
       width: 28,
       height: 24,
       x: 155,
-      y: 196 - 46,
-      baseY: 196 - 46,
-      vx: 118,
-      minX: 138,
-      maxX: 276,
+      y: 196 - 50,
+      baseY: 196 - 50,
+      vx: 115,
+      minX: 110,
+      maxX: 290,
       animTime: 2.0,
     },
+    // Right upper swooping drone
     {
       type: "drone",
+      pattern: "swoop",
       width: 28,
       height: 24,
       x: GAME_WIDTH - 132 - 90,
-      y: 196 - 46,
-      baseY: 196 - 46,
-      vx: -118,
-      minX: GAME_WIDTH - 132 - 144,
-      maxX: GAME_WIDTH - 132 - 6,
+      y: 196 - 50,
+      baseY: 196 - 50,
+      vx: -115,
+      minX: GAME_WIDTH - 290,
+      maxX: GAME_WIDTH - 110,
       animTime: 2.8,
     },
   ];
@@ -377,7 +394,28 @@ function updateEnemies(dt) {
       continue;
     }
 
-    enemy.x += enemy.vx * dt;
+    if (enemy.pattern === "figure8") {
+      const prevX = enemy.x;
+      enemy.x = enemy.baseX + Math.sin(enemy.animTime * 1.9) * enemy.ampX;
+      enemy.y = enemy.baseY + Math.sin(enemy.animTime * 3.8) * enemy.ampY;
+      enemy.vx = enemy.x >= prevX ? Math.abs(enemy.vx || 1) : -Math.abs(enemy.vx || 1);
+      enemy.x = Math.max(arena.bounds.left, Math.min(arena.bounds.right - enemy.width, enemy.x));
+      enemy.y = Math.max(arena.bounds.top, Math.min(arena.bounds.bottom - enemy.height, enemy.y));
+      continue;
+    }
+
+    // Burst-patrol walkers alternate between a brief pause and a fast surge
+    let speedMultiplier = 1;
+    if (enemy.pattern === "burst") {
+      const phase = enemy.animTime % 2.4;
+      if (phase < 0.55) {
+        speedMultiplier = 0.15;
+      } else if (phase < 1.25) {
+        speedMultiplier = 1.95;
+      }
+    }
+
+    enemy.x += enemy.vx * speedMultiplier * dt;
 
     // Clamp to patrol range and arena playable bounds
     const leftLimit = Math.max(arena.bounds.left, enemy.minX);
@@ -392,7 +430,9 @@ function updateEnemies(dt) {
     }
 
     if (enemy.type === "drone") {
-      enemy.y = enemy.baseY + Math.sin(enemy.animTime * 3.5) * 6;
+      const amp = enemy.pattern === "swoop" ? 24 : 6;
+      const freq = enemy.pattern === "swoop" ? 4.2 : 3.5;
+      enemy.y = enemy.baseY + Math.sin(enemy.animTime * freq) * amp;
       if (enemy.y < arena.bounds.top) enemy.y = arena.bounds.top;
       if (enemy.y + enemy.height > arena.bounds.bottom) {
         enemy.y = arena.bounds.bottom - enemy.height;
