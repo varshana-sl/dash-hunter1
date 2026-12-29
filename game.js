@@ -96,6 +96,98 @@ const player = {
   animTime: 0,
 };
 
+const enemies = [
+  // Ground patrol bot (left side)
+  {
+    type: "walker",
+    width: 32,
+    height: 30,
+    x: 160,
+    y: GAME_HEIGHT - GROUND_HEIGHT - 30,
+    vx: 110,
+    minX: WALL_THICKNESS + 20,
+    maxX: 380,
+    animTime: 0,
+  },
+  // Ground patrol bot (right side)
+  {
+    type: "walker",
+    width: 32,
+    height: 30,
+    x: 720,
+    y: GAME_HEIGHT - GROUND_HEIGHT - 30,
+    vx: -110,
+    minX: 580,
+    maxX: GAME_WIDTH - WALL_THICKNESS - 20,
+    animTime: 1.4,
+  },
+  // Center platform patrol drone
+  {
+    type: "drone",
+    width: 30,
+    height: 26,
+    x: (GAME_WIDTH - 30) / 2,
+    y: 286 - 52,
+    baseY: 286 - 52,
+    vx: 95,
+    minX: (GAME_WIDTH - 240) / 2 + 6,
+    maxX: (GAME_WIDTH + 240) / 2 - 6,
+    animTime: 0.7,
+  },
+  // Left lower platform patrol bot
+  {
+    type: "walker",
+    width: 28,
+    height: 26,
+    x: 140,
+    y: 382 - 26,
+    vx: 85,
+    minX: 102,
+    maxX: 102 + 184,
+    animTime: 2.1,
+  },
+  // Right upper ledge drone
+  {
+    type: "drone",
+    width: 28,
+    height: 24,
+    x: GAME_WIDTH - 132 - 90,
+    y: 196 - 46,
+    baseY: 196 - 46,
+    vx: -80,
+    minX: GAME_WIDTH - 132 - 144,
+    maxX: GAME_WIDTH - 132 - 6,
+    animTime: 3.0,
+  },
+];
+
+function updateEnemies(dt) {
+  for (const enemy of enemies) {
+    enemy.animTime += dt;
+    enemy.x += enemy.vx * dt;
+
+    // Clamp to patrol range and arena playable bounds
+    const leftLimit = Math.max(arena.bounds.left, enemy.minX);
+    const rightLimit = Math.min(arena.bounds.right, enemy.maxX) - enemy.width;
+
+    if (enemy.x <= leftLimit) {
+      enemy.x = leftLimit;
+      enemy.vx = Math.abs(enemy.vx);
+    } else if (enemy.x >= rightLimit) {
+      enemy.x = rightLimit;
+      enemy.vx = -Math.abs(enemy.vx);
+    }
+
+    if (enemy.type === "drone") {
+      enemy.y = enemy.baseY + Math.sin(enemy.animTime * 3.5) * 6;
+      if (enemy.y < arena.bounds.top) enemy.y = arena.bounds.top;
+      if (enemy.y + enemy.height > arena.bounds.bottom) {
+        enemy.y = arena.bounds.bottom - enemy.height;
+      }
+    }
+  }
+}
+
 const gameState = {
   lastTime: 0,
   elapsedTime: 0,
@@ -168,6 +260,7 @@ function updatePlayer(dt) {
 function update(dt) {
   gameState.elapsedTime += dt;
   updatePlayer(dt);
+  updateEnemies(dt);
 }
 
 function drawBackground() {
@@ -395,9 +488,101 @@ function drawArenaLabel() {
   ctx.restore();
 }
 
+function drawEnemies() {
+  for (const enemy of enemies) {
+    const facing = enemy.vx >= 0 ? 1 : -1;
+    const cx = enemy.x + enemy.width / 2;
+    const cy = enemy.y + enemy.height / 2;
+    const eyePulse = 0.75 + 0.25 * Math.sin(enemy.animTime * 6);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(facing, 1);
+
+    if (enemy.type === "walker") {
+      const bob = Math.abs(Math.sin(enemy.animTime * 8)) * 2.5;
+      const step = Math.sin(enemy.animTime * 10) * 4;
+
+      // Legs / treads
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(-10 + step, enemy.height / 2 - 7, 7, 7);
+      ctx.fillRect(3 - step, enemy.height / 2 - 7, 7, 7);
+
+      // Chassis body
+      ctx.fillStyle = "#3f1d2e";
+      ctx.beginPath();
+      ctx.roundRect(
+        -enemy.width / 2,
+        -enemy.height / 2 - bob,
+        enemy.width,
+        enemy.height - 5,
+        6
+      );
+      ctx.fill();
+
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Top vent bar
+      ctx.fillStyle = "#fb7185";
+      ctx.fillRect(-8, -enemy.height / 2 + 4 - bob, 16, 2.5);
+
+      // Glowing scanner eye
+      ctx.fillStyle = `rgba(251, 113, 133, ${eyePulse.toFixed(2)})`;
+      ctx.shadowColor = "#f43f5e";
+      ctx.shadowBlur = 8;
+      ctx.fillRect(2, -5 - bob, 9, 5);
+    } else {
+      // Hover drone thruster glow
+      const thrust = 5 + Math.sin(enemy.animTime * 18) * 3;
+      ctx.fillStyle = "rgba(249, 115, 22, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(-6, enemy.height / 2 - 3);
+      ctx.lineTo(0, enemy.height / 2 + thrust);
+      ctx.lineTo(6, enemy.height / 2 - 3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Side wing fins
+      const wingFlap = Math.sin(enemy.animTime * 10) * 2;
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(-enemy.width / 2 - 4, -3 + wingFlap, 6, 6);
+      ctx.fillRect(enemy.width / 2 - 2, -3 - wingFlap, 6, 6);
+
+      // Drone body
+      ctx.fillStyle = "#27272a";
+      ctx.beginPath();
+      ctx.roundRect(
+        -enemy.width / 2,
+        -enemy.height / 2,
+        enemy.width,
+        enemy.height - 2,
+        8
+      );
+      ctx.fill();
+
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Glowing core eye
+      ctx.fillStyle = `rgba(251, 146, 60, ${eyePulse.toFixed(2)})`;
+      ctx.shadowColor = "#f97316";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(5, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+}
+
 function render() {
   drawBackground();
   drawPlatforms();
+  drawEnemies();
   drawPlayer();
   drawBoundaries();
   drawArenaLabel();
