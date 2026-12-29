@@ -106,6 +106,7 @@ function triggerDash() {
   player.dashTimer = player.dashDuration;
   player.dashAttackTimer = player.dashAttackDuration;
   player.dashCooldownTimer = player.dashCooldown;
+  player.dashHitCount = 0;
   player.vy = 0;
   player.vx = dir * player.dashSpeed;
 }
@@ -179,12 +180,14 @@ const player = {
   dashTimer: 0,
   dashAttackTimer: 0,
   dashCooldownTimer: 0,
+  dashHitCount: 0,
   dashDir: 1,
   dashTrail: [],
   animTime: 0,
 };
 
 const particles = [];
+const rings = [];
 
 function createLevel1Enemies() {
   return [
@@ -498,6 +501,14 @@ function startLevel(levelNum) {
   player.dashAttackTimer = 0;
   player.dashCooldownTimer = 0;
   player.dashTrail.length = 0;
+  // Level 2 shortens the effective dash window for more precise timing
+  if (levelNum === 1) {
+    player.dashAttackDuration = 0.14;
+    player.dashCooldown = 0.45;
+  } else {
+    player.dashAttackDuration = 0.085;
+    player.dashCooldown = 0.55;
+  }
   gameState.totalEnemies = enemies.length;
   gameState.defeatedCount = 0;
   if (levelNum === 1) {
@@ -584,6 +595,18 @@ function updatePlayer(dt) {
     // Carry slight momentum out of the dash when it finishes
     if (player.dashTimer === 0) {
       player.vx = player.dashDir * player.speed * 0.8;
+      // Show brief whiff ring on unsuccessful dash attempts
+      if (player.dashHitCount === 0) {
+        rings.push({
+          x: player.x + player.width / 2,
+          y: player.y + player.height / 2,
+          radius: 10,
+          maxRadius: 34,
+          color: "#94a3b8",
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
     }
     return;
   }
@@ -736,6 +759,17 @@ function updateParticles(dt) {
     }
     pop.y -= 42 * dt;
   }
+
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i];
+    r.life -= dt;
+    if (r.life <= 0) {
+      rings.splice(i, 1);
+      continue;
+    }
+    const progress = 1 - r.life / r.maxLife;
+    r.radius = 10 + (r.maxRadius - 10) * progress;
+  }
 }
 
 function getPlayerHitbox() {
@@ -781,6 +815,16 @@ function defeatEnemy(enemy) {
   const cy = enemy.y + enemy.height / 2;
   const burstColor = enemy.type === "walker" ? "#fb7185" : "#fb923c";
   spawnDefeatBurst(cx, cy, burstColor);
+  player.dashHitCount += 1;
+  rings.push({
+    x: cx,
+    y: cy,
+    radius: 12,
+    maxRadius: 56,
+    color: "#facc15",
+    life: 0.3,
+    maxLife: 0.3,
+  });
   scorePopups.push({
     x: cx,
     y: cy - 8,
@@ -1173,6 +1217,18 @@ function drawParticles() {
     ctx.restore();
   }
 
+  for (const r of rings) {
+    const alpha = Math.max(0, r.life / r.maxLife);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = r.color === "#facc15" ? 3.5 : 2;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   for (const pop of scorePopups) {
     const alpha = Math.max(0, pop.life / pop.maxLife);
     ctx.save();
@@ -1215,6 +1271,16 @@ function drawArenaLabel() {
     ctx.fillStyle = "#facc15";
     ctx.font = "700 12px system-ui, -apple-system, sans-serif";
     ctx.fillText("DASH ACTIVE", GAME_WIDTH / 2, WALL_THICKNESS + 12);
+
+    // Real-time shrinking bar showing exact remaining dash attack window
+    const ratio = Math.max(0, player.dashAttackTimer / player.dashAttackDuration);
+    const barW = 120;
+    const barX = GAME_WIDTH / 2 - barW / 2;
+    const barY = WALL_THICKNESS + 28;
+    ctx.fillStyle = "rgba(15, 23, 42, 0.7)";
+    ctx.fillRect(barX, barY, barW, 5);
+    ctx.fillStyle = "#facc15";
+    ctx.fillRect(barX, barY, barW * ratio, 5);
   }
 
   ctx.textAlign = "right";
