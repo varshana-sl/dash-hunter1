@@ -43,6 +43,12 @@ body {
   user-select: none;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .btn-restart {
   background: #1e293b;
   color: #e2e8f0;

@@ -8,6 +8,89 @@ const finalScoreEl = document.getElementById("finalScore");
 const nextLevelBtn = document.getElementById("nextLevelBtn");
 const replayLevelBtn = document.getElementById("replayLevelBtn");
 const hudRestartBtn = document.getElementById("hudRestartBtn");
+const muteBtn = document.getElementById("muteBtn");
+
+let audioCtx = null;
+let soundEnabled = true;
+
+function unlockAudio() {
+  if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioCtx();
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
+}
+
+function playSound(type) {
+  if (!soundEnabled) return;
+  unlockAudio();
+  if (!audioCtx) return;
+
+  const now = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  if (type === "jump") {
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.11);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  } else if (type === "dash") {
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(160, now + 0.13);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  } else if (type === "defeat") {
+    osc.type = "square";
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  } else if (type === "hit") {
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  } else if (type === "win") {
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(523, now);
+    osc.frequency.setValueAtTime(659, now + 0.09);
+    osc.frequency.setValueAtTime(784, now + 0.18);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.start(now);
+    osc.stop(now + 0.35);
+  } else if (type === "lose") {
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(280, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.35);
+    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.start(now);
+    osc.stop(now + 0.38);
+  }
+}
+
+muteBtn.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  muteBtn.textContent = soundEnabled ? "🔊 Sound" : "🔇 Muted";
+  muteBtn.blur();
+});
 
 const GAME_WIDTH = canvas.width;
 const GAME_HEIGHT = canvas.height;
@@ -110,6 +193,7 @@ function triggerDash() {
   player.dashHitCount = 0;
   player.vy = 0;
   player.vx = dir * player.dashSpeed;
+  playSound("dash");
 }
 
 window.addEventListener("keydown", (event) => {
@@ -471,6 +555,7 @@ function setFeedback(text, color = "#cbd5e1", duration = 2.0) {
 }
 
 function showLevelCompleteOverlay() {
+  playSound("win");
   gameState.status = "win";
   overlayTitle.style.color = "#4ade80";
   if (gameState.level === 1) {
@@ -491,6 +576,7 @@ function showLevelCompleteOverlay() {
 }
 
 function showGameOverOverlay(reason) {
+  playSound("lose");
   gameState.status = "lose";
   gameState.levelCleared = false;
   overlayTitle.style.color = "#fb7185";
@@ -696,6 +782,7 @@ function updatePlayer(dt) {
     player.onGround = false;
     player.coyoteTimer = 0;
     jumpBufferTimer = 0;
+    playSound("jump");
   }
 
   // Allow dropping through elevated one-way platforms
@@ -858,6 +945,7 @@ function defeatEnemy(enemy) {
   const cy = enemy.y + enemy.height / 2;
   const burstColor = enemy.type === "walker" ? "#fb7185" : "#fb923c";
   spawnDefeatBurst(cx, cy, burstColor);
+  playSound("defeat");
   player.dashHitCount += 1;
   rings.push({
     x: cx,
@@ -909,6 +997,7 @@ function handleEnemyInteractions() {
       player.coyoteTimer = 0;
       player.invulnTimer = 0.85;
       player.lives = Math.max(0, player.lives - 1);
+      playSound("hit");
       if (player.lives <= 0) {
         setFeedback("Out of lives!", "#fb7185", 0);
         showGameOverOverlay("You ran out of lives!");

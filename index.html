@@ -10,7 +10,10 @@
   <main class="game-shell">
     <div class="header-bar">
       <h1 class="game-title">Dash Hunter</h1>
-      <button id="hudRestartBtn" type="button" class="btn btn-restart" title="Restart Game (R)">↻ Restart</button>
+      <div class="header-actions">
+        <button id="muteBtn" type="button" class="btn btn-restart" title="Toggle Sound">🔊 Sound</button>
+        <button id="hudRestartBtn" type="button" class="btn btn-restart" title="Restart Game (R)">↻ Restart</button>
+      </div>
     </div>
     <div class="arena-frame">
       <canvas id="gameCanvas" width="960" height="540" aria-label="Dash Hunter game area"></canvas>
