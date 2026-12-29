@@ -473,14 +473,34 @@ function updateParticles(dt) {
   }
 }
 
+function getPlayerHitbox() {
+  // Trim slightly so collision matches the visible hunter sprite
+  return {
+    x: player.x + 4,
+    y: player.y + 2,
+    width: player.width - 8,
+    height: player.height - 2,
+  };
+}
+
+function getEnemyHitbox(enemy) {
+  return {
+    x: enemy.x + 3,
+    y: enemy.y + 3,
+    width: enemy.width - 6,
+    height: enemy.height - 4,
+  };
+}
+
 function handleEnemyInteractions() {
+  const playerBox = getPlayerHitbox();
   const dashAttackActive = player.dashAttackTimer > 0;
 
   if (dashAttackActive) {
     // Only during the active dash window can the player defeat enemies
     for (let i = enemies.length - 1; i >= 0; i--) {
       const enemy = enemies[i];
-      if (rectsOverlap(player, enemy)) {
+      if (rectsOverlap(playerBox, getEnemyHitbox(enemy))) {
         const cx = enemy.x + enemy.width / 2;
         const cy = enemy.y + enemy.height / 2;
         const burstColor = enemy.type === "walker" ? "#fb7185" : "#fb923c";
@@ -495,7 +515,7 @@ function handleEnemyInteractions() {
   if (player.invulnTimer > 0 || player.dashTimer > 0) return;
 
   for (const enemy of enemies) {
-    if (rectsOverlap(player, enemy)) {
+    if (rectsOverlap(playerBox, getEnemyHitbox(enemy))) {
       const playerCenterX = player.x + player.width / 2;
       const enemyCenterX = enemy.x + enemy.width / 2;
       const knockDir = playerCenterX >= enemyCenterX ? 1 : -1;
