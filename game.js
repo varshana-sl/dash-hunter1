@@ -242,40 +242,97 @@ function createLevel1Enemies() {
 
 const enemies = createLevel1Enemies();
 
+function createLevel2Blockers() {
+  return [
+    // Left vertical moving blocker
+    {
+      x: 312,
+      y: 230,
+      width: 22,
+      height: 86,
+      vx: 0,
+      vy: 95,
+      minX: 312,
+      maxX: 312,
+      minY: 165,
+      maxY: GAME_HEIGHT - GROUND_HEIGHT - 86 - 16,
+    },
+    // Right vertical moving blocker
+    {
+      x: GAME_WIDTH - 312 - 22,
+      y: 340,
+      width: 22,
+      height: 86,
+      vx: 0,
+      vy: -95,
+      minX: GAME_WIDTH - 312 - 22,
+      maxX: GAME_WIDTH - 312 - 22,
+      minY: 165,
+      maxY: GAME_HEIGHT - GROUND_HEIGHT - 86 - 16,
+    },
+    // Upper center horizontal moving blocker
+    {
+      x: GAME_WIDTH / 2 - 48,
+      y: 120,
+      width: 96,
+      height: 18,
+      vx: 115,
+      vy: 0,
+      minX: 250,
+      maxX: GAME_WIDTH - 250 - 96,
+      minY: 120,
+      maxY: 120,
+    },
+  ];
+}
+
+const blockers = [];
+
 function createLevel2Enemies() {
   return [
     {
       type: "walker",
       width: 32,
       height: 30,
-      x: 150,
+      x: 110,
       y: GAME_HEIGHT - GROUND_HEIGHT - 30,
-      vx: 135,
+      vx: 145,
       minX: WALL_THICKNESS + 24,
-      maxX: 400,
+      maxX: 296,
       animTime: 0,
     },
     {
       type: "walker",
       width: 32,
       height: 30,
-      x: 720,
+      x: 740,
       y: GAME_HEIGHT - GROUND_HEIGHT - 30,
-      vx: -135,
-      minX: 560,
+      vx: -145,
+      minX: 664,
       maxX: GAME_WIDTH - WALL_THICKNESS - 24,
       animTime: 1.1,
+    },
+    {
+      type: "walker",
+      width: 28,
+      height: 26,
+      x: (GAME_WIDTH - 28) / 2,
+      y: 286 - 26,
+      vx: 125,
+      minX: (GAME_WIDTH - 240) / 2 + 8,
+      maxX: (GAME_WIDTH + 240) / 2 - 8,
+      animTime: 1.8,
     },
     {
       type: "drone",
       width: 30,
       height: 26,
       x: (GAME_WIDTH - 30) / 2,
-      y: 286 - 52,
-      baseY: 286 - 52,
-      vx: 120,
-      minX: (GAME_WIDTH - 240) / 2 + 8,
-      maxX: (GAME_WIDTH + 240) / 2 - 8,
+      y: 286 - 78,
+      baseY: 286 - 78,
+      vx: -130,
+      minX: 350,
+      maxX: GAME_WIDTH - 350,
       animTime: 0.4,
     },
     {
@@ -285,7 +342,7 @@ function createLevel2Enemies() {
       x: 155,
       y: 196 - 46,
       baseY: 196 - 46,
-      vx: 110,
+      vx: 118,
       minX: 138,
       maxX: 276,
       animTime: 2.0,
@@ -297,7 +354,7 @@ function createLevel2Enemies() {
       x: GAME_WIDTH - 132 - 90,
       y: 196 - 46,
       baseY: 196 - 46,
-      vx: -110,
+      vx: -118,
       minX: GAME_WIDTH - 132 - 144,
       maxX: GAME_WIDTH - 132 - 6,
       animTime: 2.8,
@@ -382,6 +439,10 @@ function startLevel(levelNum) {
   gameState.level = levelNum;
   enemies.length = 0;
   enemies.push(...(levelNum === 1 ? createLevel1Enemies() : createLevel2Enemies()));
+  blockers.length = 0;
+  if (levelNum >= 2) {
+    blockers.push(...createLevel2Blockers());
+  }
   particles.length = 0;
   scorePopups.length = 0;
   player.x = GAME_WIDTH / 2 - player.width / 2;
@@ -726,6 +787,61 @@ function handleEnemyInteractions() {
   }
 }
 
+function updateBlockers(dt) {
+  for (const b of blockers) {
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    if (b.x <= b.minX) {
+      b.x = b.minX;
+      b.vx = Math.abs(b.vx);
+    } else if (b.x >= b.maxX) {
+      b.x = b.maxX;
+      b.vx = -Math.abs(b.vx);
+    }
+
+    if (b.y <= b.minY) {
+      b.y = b.minY;
+      b.vy = Math.abs(b.vy);
+    } else if (b.y >= b.maxY) {
+      b.y = b.maxY;
+      b.vy = -Math.abs(b.vy);
+    }
+  }
+}
+
+function handleBlockerCollisions() {
+  const playerBox = getPlayerHitbox();
+  for (const b of blockers) {
+    if (!rectsOverlap(playerBox, b)) continue;
+
+    const overlapLeft = playerBox.x + playerBox.width - b.x;
+    const overlapRight = b.x + b.width - playerBox.x;
+    const overlapTop = playerBox.y + playerBox.height - b.y;
+    const overlapBottom = b.y + b.height - playerBox.y;
+    const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+
+    if (minOverlap === overlapLeft) {
+      player.x -= overlapLeft;
+      player.vx = player.dashTimer > 0 ? -180 : Math.min(0, player.vx);
+      player.dashTimer = 0;
+    } else if (minOverlap === overlapRight) {
+      player.x += overlapRight;
+      player.vx = player.dashTimer > 0 ? 180 : Math.max(0, player.vx);
+      player.dashTimer = 0;
+    } else if (minOverlap === overlapTop) {
+      player.y -= overlapTop;
+      if (player.vy > 0) player.vy = 0;
+      player.onGround = true;
+    } else {
+      player.y += overlapBottom;
+      if (player.vy < 0) player.vy = 0;
+    }
+    playerBox.x = player.x + 4;
+    playerBox.y = player.y + 2;
+  }
+}
+
 function update(dt) {
   gameState.elapsedTime += dt;
   if (gameState.feedbackTimer > 0) {
@@ -736,12 +852,14 @@ function update(dt) {
       gameState.feedbackColor = "#cbd5e1";
     }
   }
+  updateBlockers(dt);
   if (gameState.levelCleared) {
     updateParticles(dt);
     updateEnemies(dt);
     return;
   }
   updatePlayer(dt);
+  handleBlockerCollisions();
   updateEnemies(dt);
   handleEnemyInteractions();
   updateParticles(dt);
@@ -1172,9 +1290,38 @@ function drawEnemies() {
   }
 }
 
+function drawBlockers() {
+  for (const b of blockers) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.fillRect(b.x + 3, b.y + 4, b.width, b.height);
+
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(b.x, b.y, b.width, b.height);
+
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(b.x, b.y, b.width, b.height);
+
+    // Hazard stripe accents
+    ctx.fillStyle = "rgba(245, 158, 11, 0.7)";
+    if (b.height > b.width) {
+      for (let y = b.y + 10; y < b.y + b.height - 10; y += 16) {
+        ctx.fillRect(b.x + 4, y, b.width - 8, 5);
+      }
+    } else {
+      for (let x = b.x + 10; x < b.x + b.width - 10; x += 18) {
+        ctx.fillRect(x, b.y + 4, 6, b.height - 8);
+      }
+    }
+    ctx.restore();
+  }
+}
+
 function render() {
   drawBackground();
   drawPlatforms();
+  drawBlockers();
   drawEnemies();
   drawPlayer();
   drawParticles();
